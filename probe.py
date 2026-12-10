@@ -11,6 +11,7 @@ import re
 import secrets
 import socket
 import ssl
+import sys
 import threading
 from urllib.parse import quote, unquote, urlsplit
 
@@ -140,7 +141,7 @@ def main():
     print(f"Decoded injection segment: {len(unquote(path.split('/')[1]))} characters")
     if args.dry_run:
         print("GET " + path + " HTTP/1.1")
-        return
+        return 0
 
     event = threading.Event()
     observations = []
@@ -157,10 +158,13 @@ def main():
         print(f"Target response: {status}")
         if event.wait(args.timeout):
             print(f"VULNERABLE: matching callback from {observations[0]}")
+            return 0
         else:
             print("INCONCLUSIVE: no matching callback before timeout")
+            return 2
     except (OSError, ssl.SSLError) as exc:
         print(f"INCONCLUSIVE: target request failed: {exc}")
+        return 2
     finally:
         event.set()
         thread.join(timeout=1)
@@ -173,4 +177,4 @@ def serve_until(server, event):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

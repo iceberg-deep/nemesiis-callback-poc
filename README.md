@@ -1,16 +1,43 @@
-# NemesIIS callback PoC
+# NemesIIS server check and callback PoC
 
-A one-target validation probe for **CVE-2026-142748** in IIS with classic ASP.NET on .NET Framework. The probe sends one crafted GET request and waits for the target to call an HTTP listener. The callback response says `you are vulnerable`. A matching nonce from the target is evidence of code execution in the ASP.NET worker process.
+A two-part check for **CVE-2026-142748** in IIS with classic ASP.NET on .NET Framework:
 
-The injected VB.NET makes one HTTP request. It does not launch a process, read files, install a page, or keep access. Use only on systems you own or are authorized to test.
+1. `check_host.ps1` reads the Windows server's .NET release key and each installed `System.Web.dll` file version. It compares those values with the first fixed builds published for Windows Server 2016, 2019, 2022, and 2025. It makes no network request and changes nothing.
+2. `probe.py` optionally sends one crafted GET request to a server with a **known VB-compiled `.aspx` page** and waits for a matching HTTP callback. A matching callback proves code ran in the ASP.NET worker process.
 
-## Requirements
+Use the local check first when you administer the host. The remote probe provides an execution proof when you have an authorized test target and a reachable listener. The injected VB.NET makes one HTTP request; it does not launch a process, read files, install a page, or keep access. Use only on systems you own or are authorized to test.
+
+## Check a Windows server locally
+
+Open PowerShell on the server and run the checked-out script:
+
+```powershell
+.\check_host.ps1
+.\check_host.ps1 -Json
+```
+
+The JSON option is suitable for collecting reports through existing fleet tooling. The script checks 32-bit and 64-bit Framework directories, detects a pending reboot flag, and reports the IIS service state. Its verdicts mean:
+
+| Verdict | Interpretation |
+| --- | --- |
+| `PATCH_REQUIRED` | At least one installed `System.Web.dll` is below its first fixed build. |
+| `FIXED_BUILD_PRESENT` | All assessed files are at or above the fixed builds; confirm the server was restarted and the running app uses them. |
+| `RESTART_PENDING` | File versions meet the thresholds, but Windows reports a pending restart. |
+| `MANUAL_REVIEW` | A file, version, or supported framework combination needs manual review. |
+| `UNASSESSED_OS` | This version of the script has no rule for that OS build. |
+| `NO_FRAMEWORK_COMPONENT_DETECTED` | No applicable .NET Framework component was found by the script. |
+
+This is a **local patch-state check**, not proof of internet exposure or of a clean host. A stopped IIS service, proxy, custom deployment, or stale worker process changes the operational picture. Verify the current [Microsoft advisory](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748) and restart guidance before closing remediation. The fixed-build table in this script was checked against the [published build matrix](https://nemesiis.org/) on 9 December 2026; update the table as Microsoft revises guidance. The `.NET Framework` release-key boundaries come from [Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/framework/install/how-to-determine-which-versions-are-installed).
+
+## Confirm execution remotely
+
+### Requirements
 
 - Python 3.9 or newer; standard library only.
 - A reachable IIS / classic ASP.NET target with an **existing VB-compiled `.aspx` page** whose path you know. For example, a lab page `/v.aspx`. A C# page will not satisfy this variant.
 - An HTTP callback address reachable **from the target**. The script binds the corresponding local port. Open firewall or VPN routing as needed.
 
-## Run
+### Run
 
 ```bash
 python3 probe.py \
@@ -32,9 +59,9 @@ Target response: HTTP/1.1 200 OK
 VULNERABLE: matching callback from 192.0.2.10
 ```
 
-`INCONCLUSIVE` means no matching callback arrived. It does **not** prove the target is patched. Common reasons include a missing or C#-compiled page, incompatible path handling, a reverse proxy that normalizes the URL, a blocked egress route, or a patched runtime. Confirm patch state from the installed .NET Framework security update.
+The remote script exits `0` on a matching callback and `2` on an inconclusive probe. `INCONCLUSIVE` means no matching callback arrived. It does **not** prove the target is patched. Common reasons include a missing or C#-compiled page, incompatible path handling, a reverse proxy that normalizes the URL, a blocked egress route, or a patched runtime. Confirm patch state with `check_host.ps1` or the installed .NET Framework security update.
 
-This public PoC uses the **known VB page** path variant. It does not automatically locate a page or use the WinSxS/cookieless variant needed to test an untouched default site. It has not been validated against a vulnerable Windows lab here. The nearby HTB Devel machine runs Windows 7 / IIS 7.5 and is a separate FTP-to-webroot lab, not a valid NemesIIS test target.
+This public PoC uses the **known VB page** path variant. It does not automatically locate a page or use the WinSxS/cookieless variant needed to test an untouched default site. The remote probe has **not** been validated against a vulnerable Windows lab here. The local script was smoke-tested on Windows 11 (which it correctly marks `UNASSESSED_OS`), and the version comparison paths were exercised separately. The nearby HTB Devel machine runs Windows 7 / IIS 7.5 and is a separate FTP-to-webroot lab, not a valid NemesIIS test target.
 
 ## How it works
 
