@@ -78,8 +78,8 @@ def build_path(page, callback_host, callback_port, nonce):
 
 def build_winsxs_path(winsxs_dir, nonce):
     """Use the cookieless-session traversal to reach a VB WinSxS ASPX page."""
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+", winsxs_dir):
-        raise ValueError("WinSxS directory must be one directory name")
+    if not re.fullmatch(r"(?:x86|amd64|arm64)_netfx4-aspnet_webadmin_[A-Za-z0-9._-]+", winsxs_dir):
+        raise ValueError("WinSxS directory must name one ASP.NET WebAdmin component")
     if not re.fullmatch(r"[a-f0-9]{8}", nonce):
         raise ValueError("invalid marker nonce")
 

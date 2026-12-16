@@ -74,7 +74,7 @@ python3 probe.py \
 
 Use `--dry-run` to inspect the raw request target. Supply one directory name, without `C:\Windows\WinSxS\` or `/default.aspx`. A wrong directory, a custom application setting, URL normalization, or a patched runtime can yield `INCONCLUSIVE`. This mode sends one request and does not enumerate component names.
 
-The known-page variant still requires a known VB page and a callback route. The WinSxS variant requires a correct component directory name. The local patch checker was smoke-tested on Windows 11 (which it correctly marks `UNASSESSED_OS`), and the version comparison paths were exercised separately. The nearby HTB Devel machine runs Windows 7 / IIS 7.5 and is a separate FTP-to-webroot lab, not a valid NemesIIS test target.
+The known-page variant still requires a known VB page and a callback route. The WinSxS variant requires a correct component directory name. On 15 December 2026, the WinSxS mode returned a matching nonce header on an authorized Windows Server 2025 / IIS 10.0 lab target. A wrong-component control returned 404 and remained `INCONCLUSIVE`. This validates that lab path and the positive classifier; it does not establish performance on other Windows builds or patched systems. The known-page mode has not produced a positive live result in this project. The local patch checker was smoke-tested on Windows 11 (which it correctly marks `UNASSESSED_OS`), and the version comparison paths were exercised separately. The nearby HTB Devel machine runs Windows 7 / IIS 7.5 and is a separate FTP-to-webroot lab, not a valid NemesIIS test target.
 
 ## How it works
 
