@@ -5,7 +5,7 @@ A two-part check for **CVE-2026-142748** in IIS with classic ASP.NET on .NET Fra
 1. `check_host.ps1` reads the Windows server's .NET release key and each installed `System.Web.dll` file version. It compares those values with the first fixed builds published for Windows Server 2016, 2019, 2022, and 2025. It makes no network request and changes nothing.
 2. `probe.py` sends one crafted GET to an authorized target. Its known-page route waits for a matching HTTP callback. Its WinSxS route checks for a nonce in an injected response header. Either matching signal proves the injected VB ran in the ASP.NET worker process.
 
-Use the local check first when you administer the host. The remote probe provides an execution proof when you have an authorized test target and a reachable listener. The injected VB.NET makes one HTTP request; it does not launch a process, read files, install a page, or keep access. Use only on systems you own or are authorized to test.
+Use the local check first when you administer the host. The remote probe provides an execution proof on an authorized test target. The known-page route needs a reachable listener; the WinSxS route returns a marker in the target's response. Neither injected VB statement launches a process, reads files, installs a page, or keeps access. Use only on systems you own or are authorized to test.
 
 ## Check a Windows server locally
 
@@ -63,7 +63,7 @@ The remote script exits `0` on a matching callback and `2` on an inconclusive pr
 
 ### WinSxS response marker route
 
-For a default site without a known VB page, provide the exact WinSxS component directory that contains the compressed `default.aspx` page on the target Windows build. This route uses the cookieless-session URL rewrite and traversal described in the [Searchlight Cyber analysis](https://www.slcyber.io/research/nemesiis-writeup). It does not need a callback address or target egress. The injected VB sets `X-Marker` to a random eight-digit nonce in the response. The script verifies the exact header value; an HTTP status alone is never a positive result.
+For a default site without a known VB page, provide the exact WinSxS component directory that contains the compressed `default.aspx` page on the target Windows build. This route uses the cookieless-session URL rewrite and traversal described in the [Searchlight Cyber analysis](https://www.slcyber.io/research/nemesiis-writeup). It does not need a callback address or target egress. The injected VB sets `X-Marker` to a random eight-character hexadecimal nonce in the response. The script verifies the exact header value; an HTTP status alone is never a positive result.
 
 ```bash
 python3 probe.py \
