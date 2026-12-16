@@ -1,9 +1,9 @@
-# NemesIIS server check and callback PoC
+# NemesIIS server check and execution probe
 
 A two-part check for **CVE-2026-142748** in IIS with classic ASP.NET on .NET Framework:
 
 1. `check_host.ps1` reads the Windows server's .NET release key and each installed `System.Web.dll` file version. It compares those values with the first fixed builds published for Windows Server 2016, 2019, 2022, and 2025. It makes no network request and changes nothing.
-2. `probe.py` optionally sends one crafted GET request to a server with a **known VB-compiled `.aspx` page** and waits for a matching HTTP callback. A matching callback proves code ran in the ASP.NET worker process.
+2. `probe.py` sends one crafted GET to an authorized target. Its known-page route waits for a matching HTTP callback. Its WinSxS route checks for a nonce in an injected response header. Either matching signal proves the injected VB ran in the ASP.NET worker process.
 
 Use the local check first when you administer the host. The remote probe provides an execution proof when you have an authorized test target and a reachable listener. The injected VB.NET makes one HTTP request; it does not launch a process, read files, install a page, or keep access. Use only on systems you own or are authorized to test.
 
@@ -31,7 +31,7 @@ This is a **local patch-state check**, not proof of internet exposure or of a cl
 
 ## Confirm execution remotely
 
-### Requirements
+### Known VB page requirements
 
 - Python 3.9 or newer; standard library only.
 - A reachable IIS / classic ASP.NET target with an **existing VB-compiled `.aspx` page** whose path you know. For example, a lab page `/v.aspx`. A C# page will not satisfy this variant.
@@ -61,16 +61,30 @@ VULNERABLE: matching callback from 192.0.2.10
 
 The remote script exits `0` on a matching callback and `2` on an inconclusive probe. `INCONCLUSIVE` means no matching callback arrived. It does **not** prove the target is patched. Common reasons include a missing or C#-compiled page, incompatible path handling, a reverse proxy that normalizes the URL, a blocked egress route, or a patched runtime. Confirm patch state with `check_host.ps1` or the installed .NET Framework security update.
 
-This public PoC uses the **known VB page** path variant. It does not automatically locate a page or use the WinSxS/cookieless variant needed to test an untouched default site. The remote probe has **not** been validated against a vulnerable Windows lab here. The local script was smoke-tested on Windows 11 (which it correctly marks `UNASSESSED_OS`), and the version comparison paths were exercised separately. The nearby HTB Devel machine runs Windows 7 / IIS 7.5 and is a separate FTP-to-webroot lab, not a valid NemesIIS test target.
+### WinSxS response marker route
+
+For a default site without a known VB page, provide the exact WinSxS component directory that contains the compressed `default.aspx` page on the target Windows build. This route uses the cookieless-session URL rewrite and traversal described in the [Searchlight Cyber analysis](https://www.slcyber.io/research/nemesiis-writeup). It does not need a callback address or target egress. The injected VB sets `X-Marker` to a random eight-digit nonce in the response. The script verifies the exact header value; an HTTP status alone is never a positive result.
+
+```bash
+python3 probe.py \
+  --target https://iis-lab.example \
+  --winsxs-dir <exact-component-directory> \
+  --insecure
+```
+
+Use `--dry-run` to inspect the raw request target. Supply one directory name, without `C:\Windows\WinSxS\` or `/default.aspx`. A wrong directory, a custom application setting, URL normalization, or a patched runtime can yield `INCONCLUSIVE`. This mode sends one request and does not enumerate component names.
+
+The known-page variant still requires a known VB page and a callback route. The WinSxS variant requires a correct component directory name. The local patch checker was smoke-tested on Windows 11 (which it correctly marks `UNASSESSED_OS`), and the version comparison paths were exercised separately. The nearby HTB Devel machine runs Windows 7 / IIS 7.5 and is a separate FTP-to-webroot lab, not a valid NemesIIS test target.
 
 ## How it works
 
-On affected ASP.NET Framework builds, generated VB source places a file path in a `#ExternalSource` directive without safely escaping the path. A long path, an encoded Unicode closing quote, and an encoded U+2028 separator can turn that path into VB code. The `/..%20/` suffix maps the request back to the existing `.aspx` page. The injected code uses `Net.WebClient` to request `/n<nonce>` on the callback server. The listener accepts only the exact nonce and prints the source IP.
+On affected ASP.NET Framework builds, generated VB source places a file path in a `#ExternalSource` directive without safely escaping the path. A long path, an encoded Unicode closing quote, and an encoded U+2028 separator can turn that path into VB code. In known-page mode, the `/..%20/` suffix maps the request back to an existing VB `.aspx` page and `Net.WebClient` requests `/n<nonce>` on the listener. In WinSxS mode, the cookieless URL rewrite and path traversal reach a built-in VB page, then the injected code sets a response header.
 
 ## References
 
 - [Microsoft security update guide](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748)
 - [Searchlight Cyber disclosure](https://www.slcyber.io/research/nemesiis)
 - [VulnCheck root cause analysis and known-page callback variant](https://www.vulncheck.com/blog/cve-2026-142748-nemesiis)
+- [Searchlight Cyber full cookieless and WinSxS chain](https://www.slcyber.io/research/nemesiis-writeup)
 
 The code in this repository was written for this project. The path and VB injection technique follow the credited public research.
